@@ -136,12 +136,6 @@
     <button class="chip" data-value="2.50">2.50</button><button class="chip" data-value="3.00">3.00</button>
   </div>
   <div class="row"><input type="text" inputmode="decimal" id="odds_min" placeholder="Autre cote"></div>
-  <div class="label" style="margin-top:10px">Cote max <small>facultative</small></div>
-  <div class="chips" data-preset="odds_max">
-    <button class="chip" data-value="">Aucune</button><button class="chip" data-value="3">3</button>
-    <button class="chip" data-value="5">5</button><button class="chip" data-value="10">10</button>
-  </div>
-  <div class="row"><input type="text" inputmode="decimal" id="odds_max" placeholder="Aucune"></div>
   <div class="err" id="err-odds"></div>
 </section>
 
@@ -149,7 +143,34 @@
   <div class="label">Récompense</div>
   <div class="chips" data-field="reward_type" data-single>
     <button class="chip" data-value="fb">Freebet</button>
-    <button class="chip" data-value="cash">Cash</button>
+    <button class="chip" data-value="cagnotte">Cagnotte de FB</button>
+    <button class="chip" data-value="roue">Roue</button>
+  </div>
+  <div id="pool-fields" hidden>
+    <div class="label" style="margin-top:10px">Gain estimé <small>€ de FB</small></div>
+    <div class="chips" data-preset="pool_amount">
+      <button class="chip" data-value="2">2</button><button class="chip" data-value="5">5</button>
+      <button class="chip" data-value="10">10</button>
+    </div>
+    <div class="row"><input type="text" inputmode="decimal" id="pool_amount" value="5" placeholder="Autre montant"></div>
+  </div>
+  <div id="wheel-fields" hidden>
+    <div class="label" style="margin-top:10px">Gain mini de la roue</div>
+    <div class="chips" data-field="wheel_kind" data-single>
+      <button class="chip" data-value="fb">FB</button>
+      <button class="chip" data-value="boost" id="wheel-boost">Boost</button>
+    </div>
+    <div id="wheel-fb" hidden>
+      <div class="chips" data-preset="wheel_amount" style="margin-top:8px">
+        <button class="chip" data-value="1">1 €</button><button class="chip" data-value="2">2 €</button>
+        <button class="chip" data-value="5">5 €</button>
+      </div>
+      <div class="row"><input type="text" inputmode="decimal" id="wheel_amount" placeholder="Autre montant (€)"></div>
+    </div>
+    <div id="wheel-pct" class="chips" data-field="wheel_boost" data-single style="margin-top:8px" hidden>
+      <button class="chip" data-value="10">10 %</button><button class="chip" data-value="20">20 %</button>
+      <button class="chip" data-value="50">50 %</button>
+    </div>
   </div>
   <div class="label" style="margin-top:10px">Condition</div>
   <div class="chips" data-field="cond" data-single>
@@ -183,7 +204,7 @@
   <div class="err" id="err-cap"></div>
 </section>
 
-<section data-mode="offer">
+<section id="sec-reward-amount" data-mode="offer">
   <div class="label">Montant de la récompense</div>
   <div class="chips" data-field="reward_mode" data-single>
     <button class="chip" data-value="stake">= mise</button>
@@ -283,6 +304,7 @@
   }
 
   const state = { kind: "offer", same_book: "no", bk: null, bet: "simple", legs_min: null, reward_type: null, cond: null, reward_mode: null,
+                  wheel_kind: null, wheel_boost: null,
                   sports: new Set(["soccer"]), markets: new Set(), comps: new Set() };
   const $ = (id) => document.getElementById(id);
   // Alignés avec promo_offers.py (BETCLIC_FAMILIES, SPORT_LABELS, buteur exclu des combinés)
@@ -290,6 +312,8 @@
   const BETCLIC_MARKETS = new Set(["1n2", "vainqueur"]);
   const COMBO_EXCLUDED_MARKETS = new Set(["buteur"]);  // pas de proba juste
   const SPORT_LABELS = { soccer: "Foot", basketball: "Basket", tennis: "Tennis" };
+  const REWARD_LABELS = { fb: "Freebet", cagnotte: "Cagnotte de FB", roue: "Roue" };
+  const isVariable = () => state.reward_type === "cagnotte" || state.reward_type === "roue";
   const compChips = () => [...document.querySelectorAll('[data-field="comps"] .chip')];
   const marketChips = () => [...document.querySelectorAll('[data-field="markets"] .chip')]
     .filter((b) => b.dataset.value !== "__all");
@@ -348,7 +372,7 @@
       changed();
     });
   });
-  ["stake_min", "cap", "reward_amount", "odds_min", "odds_max", "combo_odds_min", "boost_pct", "boost_stake", "end"].forEach((id) =>
+  ["stake_min", "cap", "reward_amount", "pool_amount", "wheel_amount", "odds_min", "combo_odds_min", "boost_pct", "boost_stake", "end"].forEach((id) =>
     $(id).addEventListener("input", changed));
 
   // Raccourcis de date de fin (heure locale du téléphone)
@@ -403,17 +427,34 @@
     if (!(stake > 0)) errors.stake_min = "Mise mini > 0 attendue.";
     payload.stake_min = stake;
 
-    const capAllowed = state.cond === "perdant";
+    // Cagnotte et roue : montant réel inconnu, calcul sur le gain estimé ou mini (promo_offers.VARIABLE_REWARDS)
+    const variable = isVariable();
+    const capAllowed = state.cond === "perdant" && !variable;
     let cap = capAllowed ? num($("cap").value) : null;
     if (capAllowed && cap !== null && !(cap > 0)) errors.cap = "Plafond > 0 attendu (ou Aucun).";
     else if (capAllowed && cap !== null && stake > 0 && cap < stake) errors.cap = "Le plafond doit être ≥ la mise mini.";
     payload.cap = Number.isFinite(cap) ? cap : null;
 
-    let mode = state.reward_mode;
-    if (mode === "cap" && payload.cap === null) {
+    let mode = variable ? null : state.reward_mode;
+    if (state.reward_type === "cagnotte") {
+      const amount = num($("pool_amount").value);
+      if (!(amount > 0)) errors.reward = "Gain estimé > 0 attendu.";
+      payload.reward_mode = "fixed"; payload.reward_amount = amount;
+    } else if (state.reward_type === "roue") {
+      if (state.wheel_kind === "boost") {
+        if (!state.wheel_boost) errors.reward = "Choisir le boost mini.";
+        payload.reward_mode = "boost"; payload.reward_amount = Number(state.wheel_boost);
+      } else {
+        const amount = num($("wheel_amount").value);
+        if (!state.wheel_kind) errors.reward = "Choisir le gain mini de la roue.";
+        else if (!(amount > 0)) errors.reward = "Gain mini > 0 attendu.";
+        payload.reward_mode = "fixed"; payload.reward_amount = amount;
+      }
+    } else if (mode === "cap" && payload.cap === null) {
       mode = null;
       errors.reward_amount = "Aucun plafond : choisir « = mise » ou un montant fixe.";
     } else if (!mode) errors.reward_amount = "Choisir le montant de la récompense.";
+    if (!state.cond) errors.reward = "Choisir la récompense et la condition.";
     if (mode === "stake") { payload.reward_mode = "stake"; payload.reward_amount = null; }
     else if (mode === "cap") { payload.reward_mode = "fixed"; payload.reward_amount = payload.cap; }
     else if (mode === "fixed") {
@@ -423,11 +464,8 @@
     }
 
     const oMin = num($("odds_min").value);
-    const oMax = num($("odds_max").value);
     if (!(oMin > 1)) errors.odds = "Cote mini > 1 attendue.";
-    else if (oMax !== null && !(oMax > oMin)) errors.odds = "La cote max doit dépasser la cote mini.";
     payload.odds_min = oMin;
-    payload.odds_max = oMax;
 
     payload.legs_min = null;
     payload.combo_odds_min = null;
@@ -467,14 +505,16 @@
     if (p.type === "boost") return `Betclic · boost ${p.boost_pct} % · mise ${p.stake} €\n${sameBook}Pari à placer avant : ${endText}`;
     const bk = { winamax: "Winamax", betclic: "Betclic", unibet: "Unibet", pmu: "PMU" }[p.bk];
     const cond = { perdant: "si perdant", gagnant: "si gagnant", toujours: "dans tous les cas" }[p.cond];
-    const reward = p.reward_mode === "stake" ? "= mise" + (p.cap !== null ? ` (max ${p.cap} €)` : "") : `${p.reward_amount} €`;
+    const reward = p.reward_type === "cagnotte" ? `estimée à ${p.reward_amount} €`
+      : p.reward_type === "roue" ? `mini ${p.reward_mode === "boost" ? `boost ${p.reward_amount} %` : `FB ${p.reward_amount} €`}`
+      : p.reward_mode === "stake" ? "= mise" + (p.cap !== null ? ` (max ${p.cap} €)` : "") : `${p.reward_amount} €`;
     const sports = [...state.sports].map((s) => SPORT_LABELS[s]).join(", ");
-    return `${bk} · ${p.reward_type === "fb" ? "Freebet" : "Cash"} ${cond} · ${sports}\n`
+    return `${bk} · ${REWARD_LABELS[p.reward_type]} ${cond} · ${sports}\n`
       + `Mise ${p.stake_min} €${p.cap !== null ? `, plafond ${p.cap} €` : ""} · récompense ${reward}\n`
       + (p.bet === "combo"
-          ? `Combiné ≥ ${p.legs_min} sélections, cote ≥ ${p.odds_min}${p.odds_max !== null ? ` et ≤ ${p.odds_max}` : ""}`
+          ? `Combiné ≥ ${p.legs_min} sélections, cote ≥ ${p.odds_min}`
             + ` par sélection${p.combo_odds_min !== null ? `, totale ≥ ${p.combo_odds_min}` : ""}\n`
-          : `Cote ≥ ${p.odds_min}${p.odds_max !== null ? ` et ≤ ${p.odds_max}` : ""}\n`)
+          : `Cote ≥ ${p.odds_min}\n`)
       + sameBook + `Fin : ${endText}`;
   }
 
@@ -487,7 +527,16 @@
     $("title").textContent = boost ? "🚀 Nouveau boost" : "📝 Nouvelle offre";
     $("end-label").textContent = boost ? "Pari à placer avant" : "Fin de l'offre";
     $("sec-same-book").hidden = !boost && state.bet === "combo";
-    $("sec-cap").hidden = boost || state.cond !== "perdant";
+    const variable = isVariable();
+    $("sec-cap").hidden = boost || variable || state.cond !== "perdant";
+    $("sec-reward-amount").hidden = boost || variable;
+    $("pool-fields").hidden = state.reward_type !== "cagnotte";
+    $("wheel-fields").hidden = state.reward_type !== "roue";
+    // Gain mini "boost" : chiffré pour Betclic seulement (config.BOOST_BOOKMAKER)
+    $("wheel-boost").hidden = state.bk !== "betclic";
+    if (state.bk !== "betclic") state.wheel_kind = "fb";
+    $("wheel-fb").hidden = state.wheel_kind !== "fb";
+    $("wheel-pct").hidden = state.wheel_kind !== "boost";
     $("rm-cap").disabled = state.cond !== "perdant";
     if (state.cond !== "perdant" && state.reward_mode === "cap") state.reward_mode = null;
     $("row-reward-amount").hidden = state.reward_mode !== "fixed";
