@@ -54,9 +54,37 @@
 </style>
 </head>
 <body>
-<h1>📝 Nouvelle offre</h1>
+<h1 id="title">📝 Nouvelle offre</h1>
 
 <section>
+  <div class="label">Saisir</div>
+  <div class="chips" data-field="kind" data-single>
+    <button class="chip" data-value="offer">🎁 Offre</button>
+    <button class="chip" data-value="boost">🚀 Boost Betclic</button>
+  </div>
+</section>
+
+<section data-mode="boost" hidden>
+  <div class="label">Boost <small>% sur le gain net</small></div>
+  <div class="chips" data-preset="boost_pct">
+    <button class="chip" data-value="10">10 %</button><button class="chip" data-value="20">20 %</button>
+    <button class="chip" data-value="50">50 %</button>
+  </div>
+  <div class="row"><input type="text" inputmode="decimal" id="boost_pct" placeholder="Autre pourcentage"></div>
+  <div class="err" id="err-boost_pct"></div>
+</section>
+
+<section data-mode="boost" hidden>
+  <div class="label">Mise du pari boosté <small>€, 50 max</small></div>
+  <div class="chips" data-preset="boost_stake">
+    <button class="chip" data-value="10">10</button><button class="chip" data-value="20">20</button>
+    <button class="chip" data-value="30">30</button><button class="chip" data-value="50">50</button>
+  </div>
+  <div class="row"><input type="text" inputmode="decimal" id="boost_stake" value="50" placeholder="Autre montant"></div>
+  <div class="err" id="err-boost_stake"></div>
+</section>
+
+<section data-mode="offer">
   <div class="label">Bookmaker</div>
   <div class="chips" data-field="bk" data-single>
     <button class="chip" data-value="winamax">Winamax</button>
@@ -67,7 +95,7 @@
   <div class="err" id="err-bk"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Sport <small>plusieurs choix</small></div>
   <div class="chips" data-field="sports">
     <button class="chip" data-value="soccer">⚽ Foot</button>
@@ -77,7 +105,7 @@
   <div class="err" id="err-sports"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Type de pari</div>
   <div class="chips" data-field="bet" data-single>
     <button class="chip" data-value="simple">Simple</button>
@@ -100,7 +128,7 @@
   <div class="err" id="err-bet"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label" id="odds-min-label">Cote mini</div>
   <div class="chips" data-preset="odds_min">
     <button class="chip" data-value="1.20">1.20</button><button class="chip" data-value="1.50">1.50</button>
@@ -117,7 +145,7 @@
   <div class="err" id="err-odds"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Récompense</div>
   <div class="chips" data-field="reward_type" data-single>
     <button class="chip" data-value="fb">Freebet</button>
@@ -132,7 +160,7 @@
   <div class="err" id="err-reward"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Mise mini <small>€</small></div>
   <div class="chips" data-preset="stake_min">
     <button class="chip" data-value="5">5</button><button class="chip" data-value="10">10</button>
@@ -143,7 +171,7 @@
   <div class="err" id="err-stake_min"></div>
 </section>
 
-<section id="sec-cap" hidden>
+<section id="sec-cap" data-mode="offer" hidden>
   <div class="label">Plafond du remboursement <small>€</small></div>
   <div class="chips" data-preset="cap">
     <button class="chip" data-value="=stake">= mise</button>
@@ -155,7 +183,7 @@
   <div class="err" id="err-cap"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Montant de la récompense</div>
   <div class="chips" data-field="reward_mode" data-single>
     <button class="chip" data-value="stake">= mise</button>
@@ -168,7 +196,7 @@
   <div class="err" id="err-reward_amount"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Marchés <small>plusieurs choix</small></div>
   <div class="chips" data-field="markets">
     <button class="chip" data-value="__all" id="markets-all">Tous (hors buteur)</button>
@@ -186,7 +214,7 @@
   <div class="err" id="err-markets"></div>
 </section>
 
-<section>
+<section data-mode="offer">
   <div class="label">Compétitions <small>plusieurs choix</small></div>
   <!-- data-group : groupe d'un sport, exclusif des autres compétitions de ce sport (aligné avec promo_offers.py) -->
   <div class="chips" data-field="comps">
@@ -215,8 +243,16 @@
   <div class="err" id="err-comps"></div>
 </section>
 
+<section id="sec-same-book">
+  <div class="label">Couvrir chez le même bookmaker</div>
+  <div class="chips" data-field="same_book" data-single>
+    <button class="chip" data-value="no">Non</button>
+    <button class="chip" data-value="yes">Oui</button>
+  </div>
+</section>
+
 <section>
-  <div class="label">Fin de l'offre</div>
+  <div class="label" id="end-label">Fin de l'offre</div>
   <div class="chips" data-end>
     <button class="chip" data-days="0">Ce soir 23:59</button>
     <button class="chip" data-days="1">Demain 23:59</button>
@@ -246,10 +282,11 @@
     tg.expand();
   }
 
-  const state = { bk: null, bet: "simple", legs_min: null, reward_type: null, cond: null, reward_mode: null,
+  const state = { kind: "offer", same_book: "no", bk: null, bet: "simple", legs_min: null, reward_type: null, cond: null, reward_mode: null,
                   sports: new Set(["soccer"]), markets: new Set(), comps: new Set() };
   const $ = (id) => document.getElementById(id);
   // Alignés avec promo_offers.py (BETCLIC_FAMILIES, SPORT_LABELS, buteur exclu des combinés)
+  const BOOST_MAX_STAKE = 50;  // config.BOOST_MAX_STAKE
   const BETCLIC_MARKETS = new Set(["1n2", "vainqueur"]);
   const COMBO_EXCLUDED_MARKETS = new Set(["buteur"]);  // pas de proba juste
   const SPORT_LABELS = { soccer: "Foot", basketball: "Basket", tennis: "Tennis" };
@@ -311,7 +348,7 @@
       changed();
     });
   });
-  ["stake_min", "cap", "reward_amount", "odds_min", "odds_max", "combo_odds_min", "end"].forEach((id) =>
+  ["stake_min", "cap", "reward_amount", "odds_min", "odds_max", "combo_odds_min", "boost_pct", "boost_stake", "end"].forEach((id) =>
     $(id).addEventListener("input", changed));
 
   // Raccourcis de date de fin (heure locale du téléphone)
@@ -329,13 +366,35 @@
     changed();
   });
 
+  function readEnd(payload, errors) {
+    const endValue = $("end").value;
+    const end = endValue ? new Date(endValue) : null;
+    if (!end || isNaN(end.getTime())) errors.end = "Choisir la date de fin.";
+    else if (end <= new Date()) errors.end = "La date de fin est passée.";
+    payload.end = end && !isNaN(end.getTime()) ? end.toISOString() : null;
+  }
+
+  // Boost Betclic : message distinct ("type": "boost"), validé par boosts.py
+  function buildBoost() {
+    const errors = {};
+    const pct = num($("boost_pct").value);
+    const stake = num($("boost_stake").value);
+    if (!(pct > 0 && pct <= 100)) errors.boost_pct = "Boost entre 0 et 100 % attendu.";
+    if (!(stake > 0 && stake <= BOOST_MAX_STAKE)) errors.boost_stake = `Mise entre 0 et ${BOOST_MAX_STAKE} € attendue.`;
+    const payload = { v: 2, type: "boost", bk: "betclic", boost_pct: pct, stake, same_book: state.same_book === "yes" };
+    readEnd(payload, errors);
+    return { payload, errors };
+  }
+
   function build() {
+    if (state.kind === "boost") return buildBoost();
     const errors = {};
     const payload = { v: 2 };
     if (!state.bk) errors.bk = "Choisir un bookmaker.";
     payload.bk = state.bk;
     payload.bet = state.bet;
     const combo = state.bet === "combo";
+    payload.same_book = !combo && state.same_book === "yes";
     if (!state.reward_type || !state.cond) errors.reward = "Choisir la récompense et la condition.";
     payload.reward_type = state.reward_type;
     payload.cond = state.cond;
@@ -398,16 +457,14 @@
     if (noComp.length) errors.comps = `Choisir une compétition : ${noComp.map((s) => SPORT_LABELS[s]).join(", ")}.`;
     payload.comps = comps;
 
-    const endValue = $("end").value;
-    const end = endValue ? new Date(endValue) : null;
-    if (!end || isNaN(end.getTime())) errors.end = "Choisir la date de fin.";
-    else if (end <= new Date()) errors.end = "La date de fin est passée.";
-    payload.end = end && !isNaN(end.getTime()) ? end.toISOString() : null;
-
+    readEnd(payload, errors);
     return { payload, errors };
   }
 
   function summaryText(p) {
+    const sameBook = p.same_book ? "Couverture chez le même bookmaker : oui\n" : "";
+    const endText = new Date(p.end).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+    if (p.type === "boost") return `Betclic · boost ${p.boost_pct} % · mise ${p.stake} €\n${sameBook}Pari à placer avant : ${endText}`;
     const bk = { winamax: "Winamax", betclic: "Betclic", unibet: "Unibet", pmu: "PMU" }[p.bk];
     const cond = { perdant: "si perdant", gagnant: "si gagnant", toujours: "dans tous les cas" }[p.cond];
     const reward = p.reward_mode === "stake" ? "= mise" + (p.cap !== null ? ` (max ${p.cap} €)` : "") : `${p.reward_amount} €`;
@@ -418,14 +475,19 @@
           ? `Combiné ≥ ${p.legs_min} sélections, cote ≥ ${p.odds_min}${p.odds_max !== null ? ` et ≤ ${p.odds_max}` : ""}`
             + ` par sélection${p.combo_odds_min !== null ? `, totale ≥ ${p.combo_odds_min}` : ""}\n`
           : `Cote ≥ ${p.odds_min}${p.odds_max !== null ? ` et ≤ ${p.odds_max}` : ""}\n`)
-      + `Fin : ${new Date(p.end).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}`;
+      + sameBook + `Fin : ${endText}`;
   }
 
   let touched = false;  // erreurs affichées seulement après une première saisie
   function changed() { touched = true; update(); }
   function update() {
     // Dépendances d'affichage
-    $("sec-cap").hidden = state.cond !== "perdant";
+    const boost = state.kind === "boost";
+    document.querySelectorAll("[data-mode]").forEach((s) => { s.hidden = s.dataset.mode !== state.kind; });
+    $("title").textContent = boost ? "🚀 Nouveau boost" : "📝 Nouvelle offre";
+    $("end-label").textContent = boost ? "Pari à placer avant" : "Fin de l'offre";
+    $("sec-same-book").hidden = !boost && state.bet === "combo";
+    $("sec-cap").hidden = boost || state.cond !== "perdant";
     $("rm-cap").disabled = state.cond !== "perdant";
     if (state.cond !== "perdant" && state.reward_mode === "cap") state.reward_mode = null;
     $("row-reward-amount").hidden = state.reward_mode !== "fixed";
@@ -454,16 +516,17 @@
     const show = (id, key) => { $(id).textContent = touched ? (errors[key] || "") : ""; };
     show("err-bk", "bk"); show("err-sports", "sports"); show("err-bet", "bet"); show("err-reward", "reward"); show("err-stake_min", "stake_min"); show("err-cap", "cap");
     show("err-reward_amount", "reward_amount"); show("err-odds", "odds"); show("err-markets", "markets");
-    show("err-comps", "comps"); show("err-end", "end");
+    show("err-comps", "comps"); show("err-end", "end"); show("err-boost_pct", "boost_pct"); show("err-boost_stake", "boost_stake");
 
     const valid = Object.keys(errors).length === 0;
     $("summary").textContent = valid ? summaryText(payload) : "Formulaire incomplet.";
     if (inTelegram) {
-      tg.MainButton.setText("Envoyer l'offre");
+      tg.MainButton.setText(boost ? "Envoyer le boost" : "Envoyer l'offre");
       tg.MainButton.show();
       valid ? tg.MainButton.enable() : tg.MainButton.disable();
     } else {
       $("fallback").style.display = "block";
+      $("fallback").textContent = boost ? "Envoyer le boost" : "Envoyer l'offre";
       $("fallback").disabled = !valid;
     }
     return valid ? payload : null;
