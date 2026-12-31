@@ -110,6 +110,20 @@
   <div class="chips" data-field="bet" data-single>
     <button class="chip" data-value="simple">Simple</button>
     <button class="chip" data-value="combo">Combiné</button>
+    <button class="chip" data-value="mission">Mission</button>
+  </div>
+  <div id="mission-fields" hidden>
+    <div class="label" style="margin-top:10px">Paris à gagner <small>un pari par match</small></div>
+    <div class="chips" data-preset="wins_needed">
+      <button class="chip" data-value="2">2</button><button class="chip" data-value="3">3</button>
+      <button class="chip" data-value="4">4</button><button class="chip" data-value="5">5</button>
+    </div>
+    <div class="row"><input type="text" inputmode="numeric" id="wins_needed" placeholder="Autre nombre (10 max)"></div>
+    <div class="label" style="margin-top:10px">Si un pari est perdu</div>
+    <div class="chips" data-field="wins_rule" data-single>
+      <button class="chip" data-value="cumul">On continue</button>
+      <button class="chip" data-value="serie">Mission perdue ou remise à zéro</button>
+    </div>
   </div>
   <div id="combo-fields" hidden>
     <div class="label" style="margin-top:10px">Sélections mini</div>
@@ -172,17 +186,19 @@
       <button class="chip" data-value="50">50 %</button>
     </div>
   </div>
-  <div class="label" style="margin-top:10px">Condition</div>
-  <div class="chips" data-field="cond" data-single>
-    <button class="chip" data-value="perdant">Si perdant</button>
-    <button class="chip" data-value="gagnant">Si gagnant</button>
-    <button class="chip" data-value="toujours">Toujours</button>
+  <div id="cond-fields">
+    <div class="label" style="margin-top:10px">Condition</div>
+    <div class="chips" data-field="cond" data-single>
+      <button class="chip" data-value="perdant">Si perdant</button>
+      <button class="chip" data-value="gagnant">Si gagnant</button>
+      <button class="chip" data-value="toujours">Toujours</button>
+    </div>
   </div>
   <div class="err" id="err-reward"></div>
 </section>
 
 <section data-mode="offer">
-  <div class="label">Mise mini <small>€</small></div>
+  <div class="label"><span id="stake-label">Mise mini</span> <small>€</small></div>
   <div class="chips" data-preset="stake_min">
     <button class="chip" data-value="5">5</button><button class="chip" data-value="10">10</button>
     <button class="chip" data-value="20">20</button><button class="chip" data-value="50">50</button>
@@ -206,13 +222,17 @@
 
 <section id="sec-reward-amount" data-mode="offer">
   <div class="label">Montant de la récompense</div>
-  <div class="chips" data-field="reward_mode" data-single>
+  <div class="chips" data-field="reward_mode" data-single id="reward-modes">
     <button class="chip" data-value="stake">= mise</button>
     <button class="chip" data-value="cap" id="rm-cap">= plafond</button>
     <button class="chip" data-value="fixed">Montant fixe</button>
   </div>
-  <div class="row" id="row-reward-amount" hidden>
-    <input type="text" inputmode="decimal" id="reward_amount" placeholder="Montant (€)">
+  <div id="row-reward-amount" hidden>
+    <div class="chips" data-preset="reward_amount" style="margin-top:8px">
+      <button class="chip" data-value="5">5 €</button><button class="chip" data-value="10">10 €</button>
+      <button class="chip" data-value="20">20 €</button><button class="chip" data-value="50">50 €</button>
+    </div>
+    <div class="row"><input type="text" inputmode="decimal" id="reward_amount" placeholder="Autre montant (€)"></div>
   </div>
   <div class="err" id="err-reward_amount"></div>
 </section>
@@ -303,7 +323,7 @@
     tg.expand();
   }
 
-  const state = { kind: "offer", same_book: "no", bk: null, bet: "simple", legs_min: null, reward_type: null, cond: null, reward_mode: null,
+  const state = { kind: "offer", same_book: "no", bk: null, bet: "simple", legs_min: null, wins_rule: null, reward_type: null, cond: null, reward_mode: null,
                   wheel_kind: null, wheel_boost: null,
                   sports: new Set(["soccer"]), markets: new Set(), comps: new Set() };
   const $ = (id) => document.getElementById(id);
@@ -313,6 +333,11 @@
   const COMBO_EXCLUDED_MARKETS = new Set(["buteur"]);  // pas de proba juste
   const SPORT_LABELS = { soccer: "Foot", basketball: "Basket", tennis: "Tennis" };
   const REWARD_LABELS = { fb: "Freebet", cagnotte: "Cagnotte de FB", roue: "Roue" };
+  const MISSION_MAX_WINS = 10;  // config.MISSION_MAX_WINS
+  const isMission = () => state.bet === "mission";
+  // Mission : récompense aux paris gagnés, montant saisi (les choix faits pour un autre type de pari sont conservés)
+  const condOf = () => isMission() ? "gagnant" : state.cond;
+  const modeOf = () => isMission() ? "fixed" : state.reward_mode;
   const isVariable = () => state.reward_type === "cagnotte" || state.reward_type === "roue";
   const compChips = () => [...document.querySelectorAll('[data-field="comps"] .chip')];
   const marketChips = () => [...document.querySelectorAll('[data-field="markets"] .chip')]
@@ -372,7 +397,7 @@
       changed();
     });
   });
-  ["stake_min", "cap", "reward_amount", "pool_amount", "wheel_amount", "odds_min", "combo_odds_min", "boost_pct", "boost_stake", "end"].forEach((id) =>
+  ["stake_min", "cap", "reward_amount", "pool_amount", "wheel_amount", "odds_min", "combo_odds_min", "wins_needed", "boost_pct", "boost_stake", "end"].forEach((id) =>
     $(id).addEventListener("input", changed));
 
   // Raccourcis de date de fin (heure locale du téléphone)
@@ -418,10 +443,10 @@
     payload.bk = state.bk;
     payload.bet = state.bet;
     const combo = state.bet === "combo";
-    payload.same_book = !combo && state.same_book === "yes";
-    if (!state.reward_type || !state.cond) errors.reward = "Choisir la récompense et la condition.";
+    payload.same_book = state.bet === "simple" && state.same_book === "yes";
+    if (!state.reward_type || !condOf()) errors.reward = "Choisir la récompense et la condition.";
     payload.reward_type = state.reward_type;
-    payload.cond = state.cond;
+    payload.cond = condOf();
 
     const stake = num($("stake_min").value);
     if (!(stake > 0)) errors.stake_min = "Mise mini > 0 attendue.";
@@ -429,13 +454,13 @@
 
     // Cagnotte et roue : montant réel inconnu, calcul sur le gain estimé ou mini (promo_offers.VARIABLE_REWARDS)
     const variable = isVariable();
-    const capAllowed = state.cond === "perdant" && !variable;
+    const capAllowed = condOf() === "perdant" && !variable;
     let cap = capAllowed ? num($("cap").value) : null;
     if (capAllowed && cap !== null && !(cap > 0)) errors.cap = "Plafond > 0 attendu (ou Aucun).";
     else if (capAllowed && cap !== null && stake > 0 && cap < stake) errors.cap = "Le plafond doit être ≥ la mise mini.";
     payload.cap = Number.isFinite(cap) ? cap : null;
 
-    let mode = variable ? null : state.reward_mode;
+    let mode = variable ? null : modeOf();
     if (state.reward_type === "cagnotte") {
       const amount = num($("pool_amount").value);
       if (!(amount > 0)) errors.reward = "Gain estimé > 0 attendu.";
@@ -454,7 +479,7 @@
       mode = null;
       errors.reward_amount = "Aucun plafond : choisir « = mise » ou un montant fixe.";
     } else if (!mode) errors.reward_amount = "Choisir le montant de la récompense.";
-    if (!state.cond) errors.reward = "Choisir la récompense et la condition.";
+    if (!condOf()) errors.reward = "Choisir la récompense et la condition.";
     if (mode === "stake") { payload.reward_mode = "stake"; payload.reward_amount = null; }
     else if (mode === "cap") { payload.reward_mode = "fixed"; payload.reward_amount = payload.cap; }
     else if (mode === "fixed") {
@@ -476,6 +501,17 @@
       if (total !== null && !(total > 1)) errors.bet = "Cote totale mini > 1 attendue (ou Aucune).";
       else if (total !== null && oMin > 1 && total < oMin) errors.bet = "La cote totale mini doit être ≥ la cote mini.";
       payload.combo_odds_min = Number.isFinite(total) ? total : null;
+    }
+
+    payload.wins_needed = null;
+    payload.wins_rule = null;
+    if (isMission()) {
+      const wins = num($("wins_needed").value);
+      if (!(Number.isInteger(wins) && wins >= 2 && wins <= MISSION_MAX_WINS))
+        errors.bet = `Paris à gagner : nombre entier de 2 à ${MISSION_MAX_WINS} attendu.`;
+      else if (!state.wins_rule) errors.bet = "Choisir l'effet d'un pari perdu.";
+      payload.wins_needed = Number.isInteger(wins) ? wins : null;
+      payload.wins_rule = state.wins_rule;
     }
 
     // Marchés et compétitions : au moins un de chaque pour chaque sport choisi
@@ -504,13 +540,16 @@
     const endText = new Date(p.end).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
     if (p.type === "boost") return `Betclic · boost ${p.boost_pct} % · mise ${p.stake} €\n${sameBook}Pari à placer avant : ${endText}`;
     const bk = { winamax: "Winamax", betclic: "Betclic", unibet: "Unibet", pmu: "PMU" }[p.bk];
-    const cond = { perdant: "si perdant", gagnant: "si gagnant", toujours: "dans tous les cas" }[p.cond];
+    const mission = p.bet === "mission";
+    const cond = mission
+      ? `si ${p.wins_needed} paris gagnés (${p.wins_rule === "serie" ? "sans perte" : "pertes tolérées"})`
+      : { perdant: "si perdant", gagnant: "si gagnant", toujours: "dans tous les cas" }[p.cond];
     const reward = p.reward_type === "cagnotte" ? `estimée à ${p.reward_amount} €`
       : p.reward_type === "roue" ? `mini ${p.reward_mode === "boost" ? `boost ${p.reward_amount} %` : `FB ${p.reward_amount} €`}`
       : p.reward_mode === "stake" ? "= mise" + (p.cap !== null ? ` (max ${p.cap} €)` : "") : `${p.reward_amount} €`;
     const sports = [...state.sports].map((s) => SPORT_LABELS[s]).join(", ");
     return `${bk} · ${REWARD_LABELS[p.reward_type]} ${cond} · ${sports}\n`
-      + `Mise ${p.stake_min} €${p.cap !== null ? `, plafond ${p.cap} €` : ""} · récompense ${reward}\n`
+      + `Mise ${p.stake_min} €${mission ? " par pari" : ""}${p.cap !== null ? `, plafond ${p.cap} €` : ""} · récompense ${reward}\n`
       + (p.bet === "combo"
           ? `Combiné ≥ ${p.legs_min} sélections, cote ≥ ${p.odds_min}`
             + ` par sélection${p.combo_odds_min !== null ? `, totale ≥ ${p.combo_odds_min}` : ""}\n`
@@ -526,9 +565,14 @@
     document.querySelectorAll("[data-mode]").forEach((s) => { s.hidden = s.dataset.mode !== state.kind; });
     $("title").textContent = boost ? "🚀 Nouveau boost" : "📝 Nouvelle offre";
     $("end-label").textContent = boost ? "Pari à placer avant" : "Fin de l'offre";
-    $("sec-same-book").hidden = !boost && state.bet === "combo";
+    const mission = isMission();
+    $("sec-same-book").hidden = !boost && state.bet !== "simple";
+    $("mission-fields").hidden = !mission;
+    $("cond-fields").hidden = mission;
+    $("reward-modes").hidden = mission;
+    $("stake-label").textContent = mission ? "Mise mini par pari" : "Mise mini";
     const variable = isVariable();
-    $("sec-cap").hidden = boost || variable || state.cond !== "perdant";
+    $("sec-cap").hidden = boost || variable || condOf() !== "perdant";
     $("sec-reward-amount").hidden = boost || variable;
     $("pool-fields").hidden = state.reward_type !== "cagnotte";
     $("wheel-fields").hidden = state.reward_type !== "roue";
@@ -539,10 +583,10 @@
     $("wheel-pct").hidden = state.wheel_kind !== "boost";
     $("rm-cap").disabled = state.cond !== "perdant";
     if (state.cond !== "perdant" && state.reward_mode === "cap") state.reward_mode = null;
-    $("row-reward-amount").hidden = state.reward_mode !== "fixed";
+    $("row-reward-amount").hidden = modeOf() !== "fixed";
     const combo = state.bet === "combo";
     $("combo-fields").hidden = !combo;
-    $("odds-min-label").textContent = combo ? "Cote mini par sélection" : "Cote mini";
+    $("odds-min-label").textContent = combo ? "Cote mini par sélection" : mission ? "Cote mini par pari" : "Cote mini";
     // Marchés et compétitions affichés selon les sports choisis (un sport retiré emporte ses choix)
     marketChips().forEach((b) => {
       b.hidden = !b.dataset.sports.split(" ").some((s) => state.sports.has(s));
